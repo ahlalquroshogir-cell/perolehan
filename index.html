@@ -205,7 +205,7 @@ let syncInProgress = false;
 
 // SYNC MONITOR VARS
 let syncLog = [];
-let syncMonitorMinimized = true; // 🆕 DIUBAH: Default true agar selalu minimized
+let syncMonitorMinimized = true;
 let lastSyncTime = null;
 
 // ============================================================
@@ -251,6 +251,22 @@ function showToast(msg, color) {
   t.style.display = 'block';
   clearTimeout(t._tm);
   t._tm = setTimeout(() => t.style.display = 'none', 3500);
+}
+
+// ============================================================
+// 🧹 AUTO-CLEANUP DATA YATIM (ORPHANED DATA)
+// ============================================================
+function cleanupOrphanedPerolehan() {
+  const validUserIds = new Set(dataList.map(u => u.id));
+  const originalLength = perolehanList.length;
+  
+  // Filter hanya perolehan yang userId-nya masih ada di dataList
+  perolehanList = perolehanList.filter(p => validUserIds.has(p.userId));
+  
+  if (perolehanList.length !== originalLength) {
+    saveData(); // Simpan dan sinkronkan perubahan ke Firebase
+    addSyncLog('info', '🧹 Data perolehan yatim (orphaned) dibersihkan otomatis');
+  }
 }
 
 // ============================================================
@@ -486,6 +502,7 @@ async function saveData() {
 function loadData() {
   const hasLocal = loadFromLocalStorage();
   if (hasLocal) {
+    cleanupOrphanedPerolehan(); // 🆕 Bersihkan data yatim saat load lokal
     renderPerolehanList();
     updatePerolehanJenjangFilter();
   }
@@ -548,6 +565,8 @@ function loadData() {
       localDataVersion = serverVersion;
       lastSavedVersion = serverVersion;
       saveToLocalStorage();
+      
+      cleanupOrphanedPerolehan(); // 🆕 Bersihkan data yatim saat load dari server
       
       renderPerolehanList();
       updatePerolehanJenjangFilter();
@@ -719,7 +738,7 @@ function renderPerolehanForm(userId) {
     const isChecked = juzChecked.includes(i);
     juzHtml += '<label class="juz-check-item ' + (isChecked ? 'checked' : '') + '" id="juz-item-' + i + '">' +
       '<input type="checkbox" value="' + i + '" ' + (isChecked ? 'checked' : '') + ' onchange="toggleJuzCheck(' + i + ')">' +
-      '<span>Juz - ' + i + '</span>' + // ✅ Diperbaiki: Menggunakan span, bukan label di dalam label
+      '<span>Juz - ' + i + '</span>' +
     '</label>';
   }
   juzHtml += '</div>';
