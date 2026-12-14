@@ -133,7 +133,7 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;color:#e
 <div class="list-container">
 <h2>📖 Perolehan Peserta <span class="badge badge-pink" id="perolehanCountBadge">0</span></h2>
 <div class="search-toolbar">
-<div class="search-box"><input type="text" id="perolehanSearch" placeholder="Cari nama atau kelas..." oninput="renderPerolehanList()"></div>
+<div class="search-box"><input type="text" id="perolehanSearch" placeholder="Cari nama..." oninput="renderPerolehanList()"></div>
 <select class="filter-select" id="perolehanFilterJenjang" onchange="renderPerolehanList()"><option value="">Semua Jenjang / Kelas</option></select>
 <button type="button" class="btn-download-perolehan" onclick="downloadPerolehanBulanIni()">⬇ Export Bulan Ini</button>
 </div>
@@ -141,8 +141,8 @@ body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;color:#e
 </div>
 </div>
 
-<!-- SYNC MONITOR -->
-<div class="sync-monitor" id="syncMonitor" onclick="toggleSyncMonitor()">
+<!-- SYNC MONITOR (Ditambahkan class 'minimized' secara default) -->
+<div class="sync-monitor minimized" id="syncMonitor" onclick="toggleSyncMonitor()">
 <div class="sync-monitor-header">
 <div class="sync-status-dot online" id="syncStatusDot"></div>
 <div class="sync-title" id="syncTitle">Tersinkron</div>
@@ -205,7 +205,7 @@ let syncInProgress = false;
 
 // SYNC MONITOR VARS
 let syncLog = [];
-let syncMonitorMinimized = false;
+let syncMonitorMinimized = true; // 🆕 DIUBAH: Default true agar selalu minimized
 let lastSyncTime = null;
 
 // ============================================================
@@ -629,15 +629,11 @@ function renderPerolehanList() {
   const currentBulan = getCurrentBulan();
   
   container.innerHTML = '<div class="perolehan-peserta-list">' + filtered.map(u => {
-    // 🆕 FIX: Ambil SEMUA perolehan bulan ini (bukan hanya yang pertama)
     const perolehanBulanList = perolehanList.filter(p => 
       p.userId === u.id && p.bulan === currentBulan
     );
-    const totalPerolehanUser = perolehanList.filter(p => p.userId === u.id).length;
     const isExpanded = expandedPerolehanUserId === u.id;
-    const juzData = hitungPersentaseJuz(u.id);
     
-    // Tampilkan perolehan bulan ini (gabungkan jika ada multiple)
     let juzText = 'Belum lapor';
     let halamanText = '';
     if (perolehanBulanList.length > 0) {
@@ -663,13 +659,9 @@ function renderPerolehanList() {
         '<div class="pp-info">' +
           '<div class="pp-name">' +
             '<span>' + esc(u.nama) + '</span>' +
-            '<span class="badge badge-info">' + esc(u.jenjang || '-') + '</span>' +
-            (totalPerolehanUser > 0 ? '<span class="badge badge-purple">' + totalPerolehanUser + 'x lapor</span>' : '') +
-            '<span class="badge badge-success">' + juzData.persen + '% Juz</span>' +
           '</div>' +
           '<div class="pp-meta">' +
             '<span>📖 Bulan ini: <b style="color:' + (perolehanBulanList.length > 0 ? '#ffb0d8' : 'rgba(255,255,255,0.4)') + '">' + juzText + halamanText + '</b></span>' +
-            '<span>@' + esc(u.username || '-') + '</span>' +
           '</div>' +
         '</div>' +
         '<div class="pp-actions">' +
@@ -689,11 +681,11 @@ function togglePerolehanForm(userId) {
   if (expandedPerolehanUserId === userId) {
     expandedPerolehanUserId = null;
     editingPerolehanId = null;
-    isUserEditing = false; // 🆕 FIX: Reset flag
+    isUserEditing = false;
   } else {
     expandedPerolehanUserId = userId;
     editingPerolehanId = null;
-    isUserEditing = true; // 🆕 FIX: Set flag saat buka form
+    isUserEditing = true;
   }
   renderPerolehanList();
   if (expandedPerolehanUserId) {
@@ -714,19 +706,11 @@ function renderPerolehanForm(userId) {
   const historyPerolehan = perolehanList.filter(p => p.userId === userId)
     .sort((a, b) => (b.tanggalInput || b.bulan).localeCompare(a.tanggalInput || a.bulan));
   
-  // ============================================================
-  // 🆕 FIX UTAMA: Auto-centang juz
-  //   - Jika EDIT perolehan yang sudah ada → centang juz dari perolehan itu saja
-  //   - Jika INPUT BARU → JANGAN auto-centang dari riwayat
-  //     (biarkan admin centang manual untuk bulan ini)
-  // ============================================================
   let juzChecked = [];
   if (editingPerolehanId) {
-    // Mode EDIT: ambil juz dari perolehan yang sedang diedit
     const ep = perolehanList.find(p => p.id === editingPerolehanId);
     if (ep && ep.juzList) juzChecked = ep.juzList.slice();
   } else {
-    // Mode INPUT BARU: JANGAN auto-centang dari riwayat
     juzChecked = [];
   }
   
@@ -735,7 +719,7 @@ function renderPerolehanForm(userId) {
     const isChecked = juzChecked.includes(i);
     juzHtml += '<label class="juz-check-item ' + (isChecked ? 'checked' : '') + '" id="juz-item-' + i + '">' +
       '<input type="checkbox" value="' + i + '" ' + (isChecked ? 'checked' : '') + ' onchange="toggleJuzCheck(' + i + ')">' +
-      '<label>Juz - ' + i + '</label>' +
+      '<span>Juz - ' + i + '</span>' + // ✅ Diperbaiki: Menggunakan span, bukan label di dalam label
     '</label>';
   }
   juzHtml += '</div>';
@@ -833,7 +817,6 @@ function submitPerolehanNew(userId) {
   if (editingPerolehanId) {
     const existing = perolehanList.find(p => p.id === editingPerolehanId);
     if (existing) {
-      // 🆕 FIX: Konfirmasi jika pindah bulan
       if (existing.bulan !== bulanStr) {
         if (!confirm('Perolehan akan pindah dari ' + formatBulanLabel(existing.bulan) + ' ke ' + formatBulanLabel(bulanStr) + '. Lanjutkan?')) {
           return;
@@ -848,7 +831,7 @@ function submitPerolehanNew(userId) {
       existing.tanggalInput = tanggal;
     }
     editingPerolehanId = null;
-    isUserEditing = false; // 🆕 FIX: Reset flag
+    isUserEditing = false;
     showToast('✅ Perolehan diupdate!');
   } else {
     perolehanList.push({
@@ -862,7 +845,7 @@ function submitPerolehanNew(userId) {
       tanggalInput: tanggal
     });
     counterPerolehan++;
-    isUserEditing = false; // 🆕 FIX: Reset flag
+    isUserEditing = false;
     showToast('✅ Perolehan disimpan!');
   }
   
@@ -875,7 +858,7 @@ function editPerolehan(perolehanId) {
   if (!p) return;
   editingPerolehanId = perolehanId;
   expandedPerolehanUserId = p.userId;
-  isUserEditing = true; // 🆕 FIX: Set flag saat edit
+  isUserEditing = true;
   renderPerolehanList();
   setTimeout(() => {
     const card = document.getElementById('perolehan-card-' + p.userId);
@@ -885,7 +868,7 @@ function editPerolehan(perolehanId) {
 
 function cancelEditPerolehan(userId) {
   editingPerolehanId = null;
-  isUserEditing = false; // 🆕 FIX: Reset flag
+  isUserEditing = false;
   renderPerolehanForm(userId);
 }
 
@@ -896,7 +879,7 @@ function deletePerolehan(perolehanId) {
   perolehanList = perolehanList.filter(x => x.id !== perolehanId);
   if (editingPerolehanId === perolehanId) {
     editingPerolehanId = null;
-    isUserEditing = false; // 🆕 FIX: Reset flag
+    isUserEditing = false;
   }
   saveData();
   renderPerolehanList();
@@ -909,7 +892,6 @@ function downloadPerolehanBulanIni() {
   const currentBulan = getCurrentBulan();
   
   const rows = dataList.map(u => {
-    // 🆕 FIX: Ambil SEMUA perolehan bulan ini
     const perolehanListBulan = perolehanList.filter(p => 
       p.userId === u.id && p.bulan === currentBulan
     );
@@ -921,7 +903,6 @@ function downloadPerolehanBulanIni() {
     let statusText = 'Belum Lapor';
     
     if (perolehanListBulan.length > 0) {
-      // Gabungkan semua juz dari perolehan bulan ini
       const allJuz = new Set();
       perolehanListBulan.forEach(p => {
         if (p.juzList && Array.isArray(p.juzList)) {
@@ -935,19 +916,16 @@ function downloadPerolehanBulanIni() {
         juzText = perolehanListBulan[0].juz;
       }
       
-      // Gabungkan halaman
       const halamanList = perolehanListBulan.map(p => p.halaman).filter(Boolean);
       if (halamanList.length > 0) {
         halamanText = halamanList.join(' | ');
       }
       
-      // Gabungkan catatan
       const catatanList = perolehanListBulan.map(p => p.catatan).filter(Boolean);
       if (catatanList.length > 0) {
         catatanText = catatanList.join(' | ');
       }
       
-      // Ambil tanggal input terbaru
       const tanggalList = perolehanListBulan.map(p => p.tanggalInput).filter(Boolean).sort().reverse();
       if (tanggalList.length > 0) {
         tanggalInputText = tanggalList[0];
@@ -985,7 +963,6 @@ addSyncLog('info', '🚀 Panel Perolehan dimulai');
 updateSyncMonitorUI();
 setInterval(updateSyncMonitorUI, 5000);
 
-// Trigger sync jika ada pending
 setTimeout(() => {
   const queueStr = localStorage.getItem(STORAGE_KEY);
   if (queueStr) {
